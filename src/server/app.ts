@@ -38,7 +38,7 @@ app.use(cors({
 app.use(express.json({ limit: "5mb" }));
 app.use(express.urlencoded({ limit: "5mb", extended: true }));
 
-// Vercel-specific optimizations: Anti-timeout and global GET Cache-Control
+// Vercel-specific optimizations: Anti-timeout for long-running operations
 if (process.env.VERCEL) {
   // 1. Anti-Timeout middleware: aborts hung requests after 8 seconds with 504
   app.use("/api", (req, res, next) => {
@@ -54,14 +54,6 @@ if (process.env.VERCEL) {
     res.on("finish", () => clearTimeout(timer));
     res.on("close", () => clearTimeout(timer));
 
-    next();
-  });
-
-  // 2. Global Cache-Control for GET /api requests
-  app.use("/api", (req, res, next) => {
-    if (req.method === "GET") {
-      res.setHeader("Cache-Control", "public, max-age=60, s-maxage=120, stale-while-revalidate=600");
-    }
     next();
   });
 }

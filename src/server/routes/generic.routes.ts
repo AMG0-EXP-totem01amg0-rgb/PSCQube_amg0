@@ -27,7 +27,7 @@ function logTraceRequest(req: any, endpoint: string, tableRequested: string) {
   const referer = req.headers["referer"] || "No Referer";
   const source = req.query.source || "N/A";
   const bypassCache = req.query.bypassCache || "false";
-  
+
   // IP Extraction & Anonymization
   let rawIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown';
   let ip = 'unknown';
@@ -117,7 +117,7 @@ async function reconcileTableData(tableName: string, incomingData: any[], allowD
       const dbItem = dbMap.get(itemId);
       const schema = TABLE_SCHEMAS[upperTable];
       const headers = schema ? schema.sheetHeaders : [];
-      
+
       const equalBase = areRecordsEqual(item, dbItem, headers, schema);
       let equalNozzles = true;
       let equalDetails = true;
@@ -193,7 +193,7 @@ router.get("/api/supabase-test", async (req, res) => {
     console.log("=== SUPABASE-TEST RESULTS ===");
     console.log("PAROSV2 Row Count:", results["parosv2"]?.rowCount);
     console.log("PAROSV2 Sample:", JSON.stringify(results["parosv2"]?.sample, null, 2));
-    
+
     return res.json({
       success: true,
       message: "Supabase connection and structure diagnostics.",
@@ -291,7 +291,7 @@ router.get("/api/catalogos", async (req, res) => {
 function matchesDateFilter(itemDate: any, targetDate?: string, dateFrom?: string, dateTo?: string): boolean {
   if (!targetDate && !dateFrom && !dateTo) return true;
   if (!itemDate) return false;
-  
+
   const normItem = String(itemDate).trim();
   let itemIso = "";
   if (/^\d{4}-\d{2}-\d{2}/.test(normItem)) {
@@ -328,12 +328,10 @@ function matchesDateFilter(itemDate: any, targetDate?: string, dateFrom?: string
 // GET Produccion Endpoint
 router.get("/api/produccion", async (req, res) => {
   logTraceRequest(req, "GET /api/produccion", "PRODUCCIONV2");
+  setNoCacheHeader(res);
   const bypassCache = req.query.bypassCache === "true";
   if (bypassCache) {
-    setNoCacheHeader(res);
     invalidateCache("PRODUCCIONV2");
-  } else {
-    setCdnCacheHeader(res, 30, 120);
   }
   try {
     const { date, dateFrom, dateTo } = req.query as Record<string, string>;
@@ -363,12 +361,10 @@ router.post("/api/produccion/recalculate", async (req, res) => {
 // GET Paros Endpoint
 router.get("/api/paros", async (req, res) => {
   logTraceRequest(req, "GET /api/paros", "PAROSV2");
+  setNoCacheHeader(res);
   const bypassCache = req.query.bypassCache === "true";
   if (bypassCache) {
-    setNoCacheHeader(res);
     invalidateCache("PAROSV2");
-  } else {
-    setCdnCacheHeader(res, 30, 120);
   }
   try {
     const { date, dateFrom, dateTo } = req.query as Record<string, string>;
@@ -391,15 +387,19 @@ router.get("/api/sheets", async (req, res) => {
   }
 
   const bypassCache = req.query.bypassCache === "true";
-  if (bypassCache) {
-    setNoCacheHeader(res);
-    invalidateCache(table);
-  } else {
-    const isMaster = MASTER_TABLES.includes(table.toUpperCase());
-    if (isMaster) {
-      setCdnCacheHeader(res, 60, 300);
+  const isMaster = MASTER_TABLES.includes(table.toUpperCase());
+  if (isMaster) {
+    if (bypassCache) {
+      setNoCacheHeader(res);
+      invalidateCache(table);
     } else {
-      setCdnCacheHeader(res, 30, 120);
+      setCdnCacheHeader(res, 60, 300);
+    }
+  } else {
+    // Tablas operativas: sin caché CDN para sincronización inmediata entre usuarios
+    setNoCacheHeader(res);
+    if (bypassCache) {
+      invalidateCache(table);
     }
   }
 
@@ -477,7 +477,7 @@ router.post("/api/sheets", async (req, res) => {
         return res.status(400).json({ success: false, error: "Faltan los datos para la acción write" });
       }
       let allowDeleteMissing = req.body.allowDeleteMissing === true;
-      
+
       const transactionalTables = [
         "PAROSV2",
         "PRODUCCIONV2",
@@ -495,7 +495,7 @@ router.post("/api/sheets", async (req, res) => {
       }
 
       await reconcileTableData(table, data, allowDeleteMissing);
-      
+
       invalidateCache(table);
 
       if (upperTable === "PAROSV2" || upperTable === "PRODUCCIONV2") {

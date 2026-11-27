@@ -781,7 +781,7 @@ export default function App() {
     const key = getCooldownKey(tableName, actualDate, actualShiftId);
 
     operationalDataByKeyRef.current[key] = data;
-    safeCache.set('pscqube_op_cache_' + key, data, 5 * 60 * 1000); // 5 minutes TTL (aligns with dataService operational TTL)
+    safeCache.set('pscqube_op_cache_' + key, data, 30 * 1000); // 30 seconds TTL (short cache to allow fast multi-user data sync)
   }, [userContext.selectedDate, userContext.selectedShiftId, getCooldownKey]);
 
   // --- On-demand database synchronization triggered by pressing "Ingresar"
@@ -811,23 +811,23 @@ export default function App() {
         palletizerId: userContext.selectedPalletizerId
       };
 
-      // Force bypass=true for all operational tables on login to always get fresh data from server
-      // (prevents stale IndexedDB snapshots from being served at startup)
+      // Force bypass=true and forceServerBypass=true for all operational tables on login to always get fresh data from server
+      // (prevents stale IndexedDB snapshots and CDN cache from being served at startup)
       const [
         resStops, resProduction, resDater, resScale, resStock,
         resPalletClassifications, resChange, resDespachos,
         resLoadingLanes, resFuelLoads, resUsers, resScaleParams
       ] = await Promise.all([
-        fetchTable("PAROSV2", true, initialFilters, "App.handleSyncOnEnter", false),
-        fetchTable("PRODUCCIONV2", true, initialFilters, "App.handleSyncOnEnter", false),
-        fetchTable("CONTROL_FECHADORV2", true, initialFilters, "App.handleSyncOnEnter", false),
-        fetchTable("CONTROL_BALANZAV2", true, initialFilters, "App.handleSyncOnEnter", false),
-        fetchTable("INVENTARIO_FISICOV2", true, initialFilters, "App.handleSyncOnEnter", false),
-        fetchTable("CLASISFICACION_PALLETSV2", true, initialFilters, "App.handleSyncOnEnter", false),
-        fetchTable("CAMBIO_PRODUCTOV2", true, initialFilters, "App.handleSyncOnEnter", false),
-        fetchTable("DESPACHOSV2", true, initialFilters, "App.handleSyncOnEnter", false),
-        fetchTable("ESTADO_CALLESV2", true, initialFilters, "App.handleSyncOnEnter", false),
-        fetchTable("CARGA_COMBUSTIBLEV2", true, initialFilters, "App.handleSyncOnEnter", false),
+        fetchTable("PAROSV2", true, initialFilters, "App.handleSyncOnEnter", true),
+        fetchTable("PRODUCCIONV2", true, initialFilters, "App.handleSyncOnEnter", true),
+        fetchTable("CONTROL_FECHADORV2", true, initialFilters, "App.handleSyncOnEnter", true),
+        fetchTable("CONTROL_BALANZAV2", true, initialFilters, "App.handleSyncOnEnter", true),
+        fetchTable("INVENTARIO_FISICOV2", true, initialFilters, "App.handleSyncOnEnter", true),
+        fetchTable("CLASISFICACION_PALLETSV2", true, initialFilters, "App.handleSyncOnEnter", true),
+        fetchTable("CAMBIO_PRODUCTOV2", true, initialFilters, "App.handleSyncOnEnter", true),
+        fetchTable("DESPACHOSV2", true, initialFilters, "App.handleSyncOnEnter", true),
+        fetchTable("ESTADO_CALLESV2", true, initialFilters, "App.handleSyncOnEnter", true),
+        fetchTable("CARGA_COMBUSTIBLEV2", true, initialFilters, "App.handleSyncOnEnter", true),
         fetchTable("USUARIOSV2", true, {}, "App.handleSyncOnEnter", false),
         fetchTable("PARAMETROS_BALANZAV2", true, {}, "App.handleSyncOnEnter", false)
       ]);
@@ -1113,17 +1113,17 @@ export default function App() {
     };
   }, [activeSection, prodTab, hasEnteredApp, userContext.selectedDate, userContext.selectedShiftId, refreshOperationalDataForView]);
 
-  // Operational focus restorer detection (after > 10 minutes)
+  // Operational focus restorer detection (after > 30 seconds)
   useEffect(() => {
     if (!hasEnteredApp) return;
 
     const handleVisibilityChangeOperational = () => {
       if (document.visibilityState === 'visible') {
         const elapsed = Date.now() - lastOperationalFetchTimeRef.current;
-        const tenMinutes = 10 * 60 * 1000;
+        const thirtySeconds = 30 * 1000;
 
-        if (elapsed > tenMinutes) {
-          console.log(`[Operational Refresh] Focus restorer detected elapsed time is ${Math.round(elapsed / 1000)}s (> 10 mins). Executing silent operational refresh.`);
+        if (elapsed > thirtySeconds) {
+          console.log(`[Operational Refresh] Focus restorer detected elapsed time is ${Math.round(elapsed / 1000)}s (> 30s). Executing silent operational refresh.`);
           // Clear cooldowns for current view's tables to guarantee fresh fetch
           const tables = OPERATIONAL_TABLES_MAP[prodTab] || [];
           const date = userContext.selectedDate;
@@ -1134,7 +1134,7 @@ export default function App() {
           });
           refreshOperationalDataForView(activeSection, prodTab, true, "FocusRestorer");
         } else {
-          console.log(`[Operational Refresh] Focus restorer skipped fetch. Elapsed: ${Math.round(elapsed / 1000)}s (< 10 mins).`);
+          console.log(`[Operational Refresh] Focus restorer skipped fetch. Elapsed: ${Math.round(elapsed / 1000)}s (< 30s).`);
         }
       }
     };
@@ -1169,7 +1169,7 @@ export default function App() {
         : [entry, ...prev];
       const key = getCooldownKey("DESPACHOSV2", userContext.selectedDate, userContext.selectedShiftId);
       operationalDataByKeyRef.current[key] = updated;
-      safeCache.set('pscqube_op_cache_' + key, updated, 5 * 60 * 1000);
+      safeCache.set('pscqube_op_cache_' + key, updated, 30 * 1000);
       return updated;
     });
 
@@ -1198,7 +1198,7 @@ export default function App() {
     setDispatchEntries(newEntries);
     const key = getCooldownKey("DESPACHOSV2", userContext.selectedDate, userContext.selectedShiftId);
     operationalDataByKeyRef.current[key] = newEntries;
-    safeCache.set('pscqube_op_cache_' + key, newEntries, 5 * 60 * 1000);
+    safeCache.set('pscqube_op_cache_' + key, newEntries, 30 * 1000);
 
     setIsSaving(true);
     try {
@@ -1236,7 +1236,7 @@ export default function App() {
     setDispatchEntries(updated);
     const key = getCooldownKey("DESPACHOSV2", userContext.selectedDate, userContext.selectedShiftId);
     operationalDataByKeyRef.current[key] = updated;
-    safeCache.set('pscqube_op_cache_' + key, updated, 5 * 60 * 1000);
+    safeCache.set('pscqube_op_cache_' + key, updated, 30 * 1000);
 
     deleteRecordInSheets("DESPACHOSV2", id).then(res => {
       if (res.success) {
@@ -1259,7 +1259,7 @@ export default function App() {
     
     const key = getCooldownKey("PAROSV2", userContext.selectedDate, userContext.selectedShiftId);
     operationalDataByKeyRef.current[key] = newStops;
-    safeCache.set('pscqube_op_cache_' + key, newStops, 5 * 60 * 1000);
+    safeCache.set('pscqube_op_cache_' + key, newStops, 30 * 1000);
 
     const actionPromise = exists
       ? updateRecordInSheets("PAROSV2", stop.id, stop)
@@ -1287,7 +1287,7 @@ export default function App() {
     setStops(newStops);
     const key = getCooldownKey("PAROSV2", userContext.selectedDate, userContext.selectedShiftId);
     operationalDataByKeyRef.current[key] = newStops;
-    safeCache.set('pscqube_op_cache_' + key, newStops, 5 * 60 * 1000);
+    safeCache.set('pscqube_op_cache_' + key, newStops, 30 * 1000);
 
     setIsSaving(true);
     try {
@@ -1330,7 +1330,7 @@ export default function App() {
     
     const key = getCooldownKey("PAROSV2", userContext.selectedDate, userContext.selectedShiftId);
     operationalDataByKeyRef.current[key] = newStops;
-    safeCache.set('pscqube_op_cache_' + key, newStops, 5 * 60 * 1000);
+    safeCache.set('pscqube_op_cache_' + key, newStops, 30 * 1000);
 
     deleteRecordInSheets("PAROSV2", id).then(res => {
       if (res.success) {
@@ -1352,7 +1352,7 @@ export default function App() {
       
       const key = getCooldownKey("PRODUCCIONV2", userContext.selectedDate, userContext.selectedShiftId);
       operationalDataByKeyRef.current[key] = updated;
-      safeCache.set('pscqube_op_cache_' + key, updated, 5 * 60 * 1000);
+      safeCache.set('pscqube_op_cache_' + key, updated, 30 * 1000);
       return updated;
     });
 
@@ -1377,7 +1377,7 @@ export default function App() {
     
     const key = getCooldownKey("PRODUCCIONV2", userContext.selectedDate, userContext.selectedShiftId);
     operationalDataByKeyRef.current[key] = updated;
-    safeCache.set('pscqube_op_cache_' + key, updated, 5 * 60 * 1000);
+    safeCache.set('pscqube_op_cache_' + key, updated, 30 * 1000);
 
     deleteRecordInSheets("PRODUCCIONV2", id).then(res => {
       if (res.success) {

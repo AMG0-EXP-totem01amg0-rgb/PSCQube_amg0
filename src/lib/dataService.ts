@@ -46,9 +46,9 @@ async function setBrowserCache(
   if (filters?.dateFrom) key += `_from_${filters.dateFrom}`;
   if (filters?.dateTo) key += `_to_${filters.dateTo}`;
   const isMaster = MASTER_TABLES.includes(tableName.toUpperCase());
-  // Operational tables: 5 minutes (enough to avoid hammering the server on same-context renders)
+  // Operational tables: 15 seconds (avoids flickering during rapid renders while allowing near-instant multi-user sync)
   // Master tables: 12 hours (they change rarely)
-  const ttl = isMaster ? 12 * 60 * 60 * 1000 : 5 * 60 * 1000;
+  const ttl = isMaster ? 12 * 60 * 60 * 1000 : 15 * 1000;
   await safeCache.set(key, data, ttl);
 }
 
